@@ -1,0 +1,25 @@
+{
+  "name": "FlowTodo 待办清单",
+  "short_name": "FlowTodo",
+  "description": "极简高颜值待办清单与每7天重复提醒，支持 Windows 桌面与 iOS 云同步",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#EAF2FB",
+  "theme_color": "#EAF2FB",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
