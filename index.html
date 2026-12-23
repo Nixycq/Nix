@@ -603,6 +603,57 @@
   .chip-btn.has-due { background: var(--accent-soft); color: var(--accent); }
   .chip-btn.repeat-on { background: var(--badge-repeat-bg); color: var(--badge-repeat-fg); }
 
+  .repeat-custom-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+  .repeat-days-input {
+    width: 54px;
+    border: 1px solid var(--divider);
+    background: var(--input-bg);
+    color: var(--text-primary);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    padding: 4px 6px;
+    border-radius: 9px;
+    outline: none;
+    user-select: text;
+  }
+  .repeat-days-input:focus,
+  .repeat-days-input.active {
+    border-color: var(--badge-repeat-fg);
+    background: var(--badge-repeat-bg);
+    color: var(--badge-repeat-fg);
+  }
+  .repeat-presets {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 5px;
+    margin-top: 8px;
+  }
+  .repeat-preset-btn {
+    border: none;
+    background: var(--chip-bg);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 7px 2px;
+    border-radius: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .repeat-preset-btn.active {
+    background: var(--badge-repeat-bg);
+    color: var(--badge-repeat-fg);
+  }
+
   .add-btn {
     height: 34px;
     padding: 0 16px;
@@ -979,7 +1030,7 @@
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
               <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
             </svg>
-            <span>每7天</span>
+            <span id="repeatChipText">不重复</span>
           </button>
         </div>
         <button class="add-btn" id="btnAdd" type="button">添加</button>
@@ -1017,14 +1068,28 @@
     <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
   </div>
   <div class="cal-days" id="calDays"></div>
-  <div class="sheet-row">
-    <span style="display:inline-flex;align-items:center;gap:6px;">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--badge-repeat-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
-      </svg>
-      <span>每 7 天自动顺延重复</span>
-    </span>
-    <div class="switch" id="swPickerRepeat" role="switch"></div>
+  <div style="padding: 12px 2px; border-top: 1px solid var(--divider);">
+    <div style="display:flex;align-items:center;justify-content:space-between;font-size:14.5px;font-weight:550;">
+      <span style="display:inline-flex;align-items:center;gap:6px;">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--badge-repeat-fg)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>
+        </svg>
+        <span>重复提醒</span>
+      </span>
+      <span class="repeat-custom-wrap">
+        <span>每</span>
+        <input class="repeat-days-input" id="pickerRepeatInput" type="number" inputmode="numeric" min="0" max="365" step="1" placeholder="关" />
+        <span>天</span>
+      </span>
+    </div>
+    <div class="repeat-presets" id="pickerRepeatPresets">
+      <button type="button" class="repeat-preset-btn" data-days="0">关闭</button>
+      <button type="button" class="repeat-preset-btn" data-days="1">1天</button>
+      <button type="button" class="repeat-preset-btn" data-days="3">3天</button>
+      <button type="button" class="repeat-preset-btn" data-days="7">7天</button>
+      <button type="button" class="repeat-preset-btn" data-days="14">14天</button>
+      <button type="button" class="repeat-preset-btn" data-days="30">30天</button>
+    </div>
   </div>
   <div class="time-row">
     <div style="display:flex;align-items:center;gap:5px;">
@@ -1088,11 +1153,11 @@
   let syncErrorMsg = '';
   let activeTab = 'doing';
   let composerDue = getDefaultDue();
-  let composerRepeatWeekly = false;
+  let composerRepeatDays = 0;
 
   // Picker sheet state
   let pickerTaskId = null; // null => composer
-  let pickerRepeatWeekly = false;
+  let pickerRepeatDays = 0;
   let pickerHasDue = true;
   let calViewYear = new Date().getFullYear();
   let calViewMonth = new Date().getMonth();
@@ -1126,18 +1191,41 @@
     if (!d) return '无截止';
     return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
+  function sanitizeRepeatDays(val) {
+    const n = Math.floor(Number(val));
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    return Math.min(365, n);
+  }
+  function getRepeatDays(t) {
+    if (!t) return 0;
+    if (t.repeatDays !== undefined && t.repeatDays !== null) {
+      return sanitizeRepeatDays(t.repeatDays);
+    }
+    return t.repeatWeekly ? 7 : 0;
+  }
+  function getFromRepeatDays(t) {
+    if (!t) return 0;
+    if (t.fromRepeatDays !== undefined && t.fromRepeatDays !== null) {
+      return sanitizeRepeatDays(t.fromRepeatDays);
+    }
+    return t.fromRepeat ? 7 : 0;
+  }
   function getTaskStamp(t) {
     return Number(t.updatedAt || t.completedAt || t.createdAt || 0);
   }
   function normalizeTask(t) {
+    const repDays = getRepeatDays(t);
+    const fromDays = getFromRepeatDays(t);
     return {
       id: t.id,
       title: String(t.title || ''),
       dueAt: t.dueAt || null,
       done: !!t.done,
-      repeatWeekly: !!t.repeatWeekly,
+      repeatDays: repDays,
+      repeatWeekly: repDays === 7,
       repeatPending: !!t.repeatPending,
-      fromRepeat: !!t.fromRepeat,
+      fromRepeat: fromDays > 0,
+      fromRepeatDays: fromDays,
       deleted: !!t.deleted,
       createdAt: Number(t.createdAt || Date.now()),
       completedAt: t.completedAt ? Number(t.completedAt) : null,
@@ -1173,8 +1261,8 @@
     const sorted = [...list].sort((a, b) => String(a.id).localeCompare(String(b.id)));
     return JSON.stringify(sorted.map(t => ({
       id: t.id, title: t.title, dueAt: t.dueAt, done: !!t.done,
-      repeatWeekly: !!t.repeatWeekly, deleted: !!t.deleted,
-      completedAt: t.completedAt || null, updatedAt: getTaskStamp(t)
+      repeatDays: getRepeatDays(t), repeatWeekly: getRepeatDays(t) === 7,
+      deleted: !!t.deleted, completedAt: t.completedAt || null, updatedAt: getTaskStamp(t)
     })));
   }
 
@@ -1380,19 +1468,20 @@
     }
   }
 
-  // Countdown & Weekly Auto-Rollover
-  function computeNextWeeklyDue(currentDueIso) {
+  // Countdown & Custom-Day Auto-Rollover
+  function computeNextRepeatDue(currentDueIso, intervalDays) {
+    const step = Math.max(1, sanitizeRepeatDays(intervalDays) || 7);
     const now = Date.now();
     const base = parseLocalIso(currentDueIso);
     if (base) {
       const next = new Date(base.getTime());
       do {
-        next.setDate(next.getDate() + 7);
+        next.setDate(next.getDate() + step);
       } while (next.getTime() <= now);
       return toLocalIso(next);
     }
     const fb = new Date();
-    fb.setDate(fb.getDate() + 7);
+    fb.setDate(fb.getDate() + step);
     fb.setSeconds(0, 0);
     return toLocalIso(fb);
   }
@@ -1401,11 +1490,14 @@
     const now = Date.now();
     let changed = false;
     tasks.forEach((t) => {
-      if (t.deleted || t.done || !t.dueAt || !t.repeatWeekly) return;
+      const repDays = getRepeatDays(t);
+      if (t.deleted || t.done || !t.dueAt || repDays <= 0) return;
       const d = parseLocalIso(t.dueAt);
       if (!d) return;
       if (now >= d.getTime()) {
-        t.dueAt = computeNextWeeklyDue(t.dueAt);
+        t.dueAt = computeNextRepeatDue(t.dueAt, repDays);
+        t.repeatDays = repDays;
+        t.repeatWeekly = repDays === 7;
         t.repeatPending = false;
         t.lastNotifiedDue = null;
         t.updatedAt = now;
@@ -1467,7 +1559,19 @@
   function updateComposerChips() {
     $('dueChipText').textContent = formatShortDue(composerDue);
     $('duePickerBtn').classList.toggle('has-due', !!composerDue);
-    $('repeatToggleBtn').classList.toggle('repeat-on', !!composerRepeatWeekly);
+    const rep = sanitizeRepeatDays(composerRepeatDays);
+    $('repeatToggleBtn').classList.toggle('repeat-on', rep > 0);
+    $('repeatChipText').textContent = rep > 0 ? `每${rep}天` : '不重复';
+  }
+
+  function updatePickerRepeatUI() {
+    const days = sanitizeRepeatDays(pickerRepeatDays);
+    const inp = $('pickerRepeatInput');
+    inp.value = days > 0 ? String(days) : '';
+    inp.classList.toggle('active', days > 0);
+    document.querySelectorAll('#pickerRepeatPresets .repeat-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.days) === days);
+    });
   }
 
   function showToast(text, snapshot) {
@@ -1549,10 +1653,11 @@
           meta.appendChild(b);
         }
       }
-      if (task.repeatWeekly || (task.done && task.fromRepeat)) {
+      const showRepDays = task.done ? getFromRepeatDays(task) : getRepeatDays(task);
+      if (showRepDays > 0) {
         const rb = document.createElement('span');
         rb.className = 'badge badge-repeat';
-        rb.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>每7天</span>`;
+        rb.innerHTML = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>每${showRepDays}天</span>`;
         meta.appendChild(rb);
       }
       if (task.dueAt) {
@@ -1584,12 +1689,14 @@
     const title = input.value.trim();
     if (!title) { input.focus(); return; }
     const now = Date.now();
+    const repDays = sanitizeRepeatDays(composerRepeatDays);
     tasks.unshift(normalizeTask({
       id: 't_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 6),
       title,
       dueAt: composerDue,
       done: false,
-      repeatWeekly: !!composerRepeatWeekly,
+      repeatDays: repDays,
+      repeatWeekly: repDays === 7,
       repeatPending: false,
       deleted: false,
       createdAt: now,
@@ -1598,7 +1705,7 @@
     }));
     input.value = '';
     composerDue = getDefaultDue();
-    composerRepeatWeekly = false;
+    composerRepeatDays = 0;
     updateComposerChips();
     saveLocalTasks(true);
     render();
@@ -1615,21 +1722,26 @@
     }
     setTimeout(() => {
       const now = Date.now();
-      if (becomingDone && t.repeatWeekly) {
-        const nextDue = computeNextWeeklyDue(t.dueAt);
+      const repDays = getRepeatDays(t);
+      if (becomingDone && repDays > 0) {
+        const nextDue = computeNextRepeatDue(t.dueAt, repDays);
         tasks.unshift(normalizeTask({
           id: 't_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 6),
           title: t.title,
           dueAt: t.dueAt,
           done: true,
+          repeatDays: 0,
           repeatWeekly: false,
           fromRepeat: true,
+          fromRepeatDays: repDays,
           deleted: false,
           createdAt: t.createdAt,
           completedAt: now,
           updatedAt: now
         }));
         t.dueAt = nextDue;
+        t.repeatDays = repDays;
+        t.repeatWeekly = repDays === 7;
         t.done = false;
         t.completedAt = null;
         t.repeatPending = false;
@@ -1685,13 +1797,13 @@
     closeAllSheets();
     pickerTaskId = taskId;
     let currentIso = composerDue;
-    pickerRepeatWeekly = !!composerRepeatWeekly;
+    pickerRepeatDays = sanitizeRepeatDays(composerRepeatDays);
 
     if (taskId) {
       const t = tasks.find(x => x.id === taskId);
       if (!t) return;
       currentIso = t.dueAt;
-      pickerRepeatWeekly = !!t.repeatWeekly;
+      pickerRepeatDays = getRepeatDays(t);
       $('pickerSheetTitle').textContent = '编辑任务';
       $('editTitleGroup').style.display = 'block';
       $('editTitleInput').value = t.title;
@@ -1701,7 +1813,7 @@
     }
 
     pickerHasDue = !!currentIso;
-    $('swPickerRepeat').classList.toggle('on', pickerRepeatWeekly);
+    updatePickerRepeatUI();
 
     const baseDate = parseLocalIso(currentIso) || parseLocalIso(getDefaultDue());
     pickerSelectedDate = new Date(baseDate.getTime());
@@ -1781,13 +1893,15 @@
   }
 
   function savePickerSelection(iso) {
+    const repDays = sanitizeRepeatDays(pickerRepeatDays);
     if (pickerTaskId) {
       const t = tasks.find(x => x.id === pickerTaskId);
       if (t) {
         const newTitle = $('editTitleInput').value.trim();
         if (newTitle) t.title = newTitle;
         t.dueAt = iso;
-        t.repeatWeekly = !!pickerRepeatWeekly;
+        t.repeatDays = repDays;
+        t.repeatWeekly = repDays === 7;
         t.repeatPending = false;
         t.lastNotifiedDue = null;
         t.updatedAt = Date.now();
@@ -1796,7 +1910,7 @@
       }
     } else {
       composerDue = iso;
-      composerRepeatWeekly = !!pickerRepeatWeekly;
+      composerRepeatDays = repDays;
       updateComposerChips();
     }
     closeAllSheets();
@@ -1810,15 +1924,26 @@
   });
   $('duePickerBtn').addEventListener('click', () => openPickerSheet(null));
   $('repeatToggleBtn').addEventListener('click', () => {
-    composerRepeatWeekly = !composerRepeatWeekly;
-    if (composerRepeatWeekly && !composerDue) composerDue = getDefaultDue();
-    updateComposerChips();
+    openPickerSheet(null);
+    setTimeout(() => $('pickerRepeatInput').focus(), 260);
   });
 
-  $('swPickerRepeat').addEventListener('click', () => {
-    pickerRepeatWeekly = !pickerRepeatWeekly;
-    $('swPickerRepeat').classList.toggle('on', pickerRepeatWeekly);
+  document.querySelectorAll('#pickerRepeatPresets .repeat-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      pickerRepeatDays = sanitizeRepeatDays(btn.dataset.days);
+      updatePickerRepeatUI();
+    });
   });
+
+  $('pickerRepeatInput').addEventListener('input', (e) => {
+    const raw = e.target.value.trim();
+    pickerRepeatDays = raw === '' ? 0 : sanitizeRepeatDays(raw);
+    document.querySelectorAll('#pickerRepeatPresets .repeat-preset-btn').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.days) === pickerRepeatDays);
+    });
+    e.target.classList.toggle('active', pickerRepeatDays > 0);
+  });
+
   $('calPrev').addEventListener('click', () => {
     calViewMonth--; if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
     renderCalendar();
@@ -1837,7 +1962,7 @@
   });
   $('pickerClear').addEventListener('click', () => {
     pickerHasDue = false;
-    pickerRepeatWeekly = false;
+    pickerRepeatDays = 0;
     savePickerSelection(null);
   });
 
